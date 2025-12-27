@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>📸 Captura de Fotos</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 20px;
+            padding: 30px;
+            max-width: 500px;
+            width: 100%;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        }
+
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 30px;
+        }
+
+        #startBtn {
+            width: 100%;
+            padding: 20px;
+            background: #667eea;
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 18px;
+            font-weight: bold;
+            cursor: pointer;
+            margin-bottom: 20px;
+        }
+
+        #startBtn:hover {
+            background: #5568d3;
+        }
+
+        #video {
+            width: 100%;
+            border-radius: 10px;
+            background: #000;
+            display: none;
+            margin-bottom: 20px;
+        }
+
+        #canvas {
+            display: none;
+        }
+
+        #preview {
+            width: 100%;
+            border-radius: 10px;
+            display: none;
+            margin-bottom: 20px;
+        }
+
+        button {
+            width: 100%;
+            padding: 15px;
+            border: none;
+            border-radius: 10px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            margin-bottom: 10px;
+        }
+
+        #captureBtn {
+            background: #667eea;
+            color: white;
+            display: none;
+        }
+
+        #uploadBtn {
+            background: #48bb78;
+            color: white;
+            display: none;
+        }
+
+        #retakeBtn {
+            background: #ed8936;
+            color: white;
+            display: none;
+        }
+
+        button:disabled {
+            background: #cbd5e0;
+            cursor: not-allowed;
+        }
+
+        .message {
+            padding: 15px;
+            border-radius: 10px;
+            margin-top: 15px;
+            text-align: center;
+            display: none;
+        }
+
+        .success {
+            background: #c6f6d5;
+            color: #22543d;
+            display: block;
+        }
+
+        .error {
+            background: #fed7d7;
+            color: #742a2a;
+            display: block;
+        }
+
+        .btn-galeria {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: white;
+            color: #667eea;
+            padding: 12px 24px;
+            border-radius: 10px;
+            text-decoration: none;
+            font-weight: bold;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+            transition: transform 0.2s;
+        }
+
+        .btn-galeria:hover {
+            transform: scale(1.05);
+        }
+    </style>
+</head>
+<body>
+    <a href="/galeria.html" class="btn-galeria">🖼️ Ver Galería</a>
+    
+    <div class="container">
+        <h1>📸 Captura Fotos y Videos</h1>
+        
+        <button id="startBtn">🎥 ACTIVAR CÁMARA</button>
+        
+        <video id="video" autoplay playsinline></video>
+        <canvas id="canvas"></canvas>
+        <img id="preview" alt="Vista previa">
+        <video id="videoPreview" controls style="display: none; width: 100%; border-radius: 10px; margin-bottom: 20px;"></video>
+        
+        <button id="captureBtn">📷 Capturar Foto</button>
+        <button id="recordBtn" style="display: none;">🎬 Grabar Video</button>
+        <button id="stopRecordBtn" style="display: none; background: #e53e3e;">⏹️ Detener Grabación</button>
+        <button id="retakeBtn">🔄 Otra Toma</button>
+        <button id="uploadBtn">⬆️ Subir</button>
+        
+        <div id="message" class="message"></div>
+    </div>
+
+    <script>
+        const startBtn = document.getElementById('startBtn');
+        const video = document.getElementById('video');
+        const canvas = document.getElementById('canvas');
+        const preview = document.getElementById('preview');
+        const videoPreview = document.getElementById('videoPreview');
+        const captureBtn = document.getElementById('captureBtn');
+        const recordBtn = document.getElementById('recordBtn');
+        const stopRecordBtn = document.getElementById('stopRecordBtn');
+        const uploadBtn = document.getElementById('uploadBtn');
+        const retakeBtn = document.getElementById('retakeBtn');
+        const message = document.getElementById('message');
+        
+        let stream = null;
+        let mediaBlob = null;
+        let mediaRecorder = null;
+        let recordedChunks = [];
+        let isVideo = false;
+
+        // BOTÓN PARA ACTIVAR CÁMARA
+        startBtn.addEventListener('click', async () => {
+            try {
+                // CALIDAD MÁXIMA: 4K si está disponible, con audio para videos
+                stream = await navigator.mediaDevices.getUserMedia({ 
+                    video: { 
+                        facingMode: 'user',
+                        width: { ideal: 3840 },  // 4K
+                        height: { ideal: 2160 },
+                        frameRate: { ideal: 60 }
+                    },
+                    audio: true 
+                });
+                
+                video.srcObject = stream;
+                video.style.display = 'block';
+                startBtn.style.display = 'none';
+                captureBtn.style.display = 'block';
+                recordBtn.style.display = 'block';
+                message.style.display = 'none';
+            } catch (err) {
+                showMessage('❌ No se pudo activar la cámara. Dale permiso cuando lo pida.', 'error');
+            }
+        });
+
+        // Capturar foto
+        captureBtn.addEventListener('click', () => {
+            isVideo = false;
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(video, 0, 0);
+            
+            // CALIDAD MÁXIMA: 1.0 (100%)
+            canvas.toBlob((blob) => {
+                mediaBlob = blob;
+                preview.src = URL.createObjectURL(blob);
+                preview.style.display = 'block';
+                video.style.display = 'none';
+                videoPreview.style.display = 'none';
+                
+                captureBtn.style.display = 'none';
+                recordBtn.style.display = 'none';
+                uploadBtn.style.display = 'block';
+                retakeBtn.style.display = 'block';
+                
+                if (stream) {
+                    stream.getTracks().forEach(track => track.stop());
+                }
+            }, 'image/jpeg', 1.0); // Calidad máxima
+        });
+
+        // Grabar video
+        recordBtn.addEventListener('click', () => {
+            isVideo = true;
+            recordedChunks = [];
+            
+            // CALIDAD MÁXIMA: videoBitsPerSecond alto
+            const options = {
+                mimeType: 'video/webm;codecs=vp9',
+                videoBitsPerSecond: 8000000 // 8 Mbps - calidad muy alta
+            };
+            
+            try {
+                mediaRecorder = new MediaRecorder(stream, options);
+            } catch (e) {
+                // Fallback si vp9 no está disponible
+                mediaRecorder = new MediaRecorder(stream);
+            }
+            
+            mediaRecorder.ondataavailable = (event) => {
+                if (event.data.size > 0) {
+                    recordedChunks.push(event.data);
+                }
+            };
+            
+            mediaRecorder.onstop = () => {
+                mediaBlob = new Blob(recordedChunks, { type: 'video/webm' });
+                videoPreview.src = URL.createObjectURL(mediaBlob);
+                videoPreview.style.display = 'block';
+                video.style.display = 'none';
+                preview.style.display = 'none';
+                
+                captureBtn.style.display = 'none';
+                recordBtn.style.display = 'none';
+                stopRecordBtn.style.display = 'none';
+                uploadBtn.style.display = 'block';
+                retakeBtn.style.display = 'block';
+                
+                if (stream) {
+                    stream.getTracks().forEach(track => track.stop());
+                }
+            };
+            
+            mediaRecorder.start();
+            captureBtn.style.display = 'none';
+            recordBtn.style.display = 'none';
+            stopRecordBtn.style.display = 'block';
+            showMessage('🔴 Grabando...', 'error');
+        });
+
+        // Detener grabación
+        stopRecordBtn.addEventListener('click', () => {
+            if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+                mediaRecorder.stop();
+                message.style.display = 'none';
+            }
+        });
+
+        // Retomar
+        retakeBtn.addEventListener('click', () => {
+            preview.style.display = 'none';
+            videoPreview.style.display = 'none';
+            uploadBtn.style.display = 'none';
+            retakeBtn.style.display = 'none';
+            startBtn.style.display = 'block';
+            message.style.display = 'none';
+            mediaBlob = null;
+        });
+
+        // Subir foto o video
+        uploadBtn.addEventListener('click', async () => {
+            if (!mediaBlob) return;
+
+            uploadBtn.disabled = true;
+            uploadBtn.textContent = '⏳ Subiendo...';
+
+            const formData = new FormData();
+            const filename = isVideo ? 'video.webm' : 'foto.jpg';
+            formData.append('media', mediaBlob, filename);
+
+            try {
+                const response = await fetch('/upload', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const result = await response.json();
+
+                if (result.success) {
+                    showMessage(`✅ ¡${isVideo ? 'Video' : 'Foto'} subid${isVideo ? 'o' : 'a'}!`, 'success');
+                    
+                    setTimeout(() => {
+                        preview.style.display = 'none';
+                        videoPreview.style.display = 'none';
+                        uploadBtn.style.display = 'none';
+                        retakeBtn.style.display = 'none';
+                        startBtn.style.display = 'block';
+                        message.style.display = 'none';
+                        uploadBtn.disabled = false;
+                        uploadBtn.textContent = '⬆️ Subir';
+                    }, 2000);
+                } else {
+                    showMessage('❌ Error al subir', 'error');
+                    uploadBtn.disabled = false;
+                    uploadBtn.textContent = '⬆️ Subir';
+                }
+            } catch (err) {
+                showMessage('❌ Error de conexión', 'error');
+                uploadBtn.disabled = false;
+                uploadBtn.textContent = '⬆️ Subir';
+            }
+        });
+
+        function showMessage(text, type) {
+            message.textContent = text;
+            message.className = `message ${type}`;
+            message.style.display = 'block';
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>📸 Galería de Fotos</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .header {
+            text-align: center;
+            color: white;
+            margin-bottom: 30px;
+        }
+
+        .header h1 {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+        }
+
+        .stats {
+            background: rgba(255, 255, 255, 0.2);
+            padding: 10px 20px;
+            border-radius: 10px;
+            display: inline-block;
+        }
+
+        .galeria {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+            gap: 20px;
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        .foto-card {
+            background: white;
+            border-radius: 15px;
+            overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            transition: transform 0.3s;
+            cursor: pointer;
+        }
+
+        .foto-card:hover {
+            transform: translateY(-5px);
+        }
+
+        .foto-card img {
+            width: 100%;
+            height: 250px;
+            object-fit: cover;
+        }
+
+        .foto-info {
+            padding: 15px;
+        }
+
+        .foto-nombre {
+            font-size: 0.8rem;
+            color: #666;
+            margin-bottom: 5px;
+        }
+
+        .foto-fecha {
+            font-size: 0.9rem;
+            color: #999;
+        }
+
+        .loading {
+            text-align: center;
+            color: white;
+            font-size: 1.5rem;
+            margin-top: 50px;
+        }
+
+        .empty {
+            text-align: center;
+            color: white;
+            font-size: 1.2rem;
+            margin-top: 50px;
+            background: rgba(255, 255, 255, 0.2);
+            padding: 40px;
+            border-radius: 15px;
+            max-width: 600px;
+            margin: 50px auto;
+        }
+
+        .btn-volver {
+            display: inline-block;
+            background: white;
+            color: #667eea;
+            padding: 12px 30px;
+            border-radius: 10px;
+            text-decoration: none;
+            font-weight: bold;
+            margin-top: 20px;
+            transition: background 0.3s;
+        }
+
+        .btn-volver:hover {
+            background: #f0f0f0;
+        }
+
+        /* Modal para ver foto grande */
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.9);
+            justify-content: center;
+            align-items: center;
+        }
+
+        .modal.active {
+            display: flex;
+        }
+
+        .modal img {
+            max-width: 90%;
+            max-height: 90vh;
+            border-radius: 10px;
+        }
+
+        .modal-close {
+            position: absolute;
+            top: 20px;
+            right: 30px;
+            color: white;
+            font-size: 40px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>📸 Galería de Fotos</h1>
+        <div class="stats" id="stats">
+            <span id="contador">Cargando...</span>
+        </div>
+        <br>
+        <a href="/" class="btn-volver">📷 Tomar Foto</a>
+    </div>
+
+    <div id="loading" class="loading">
+        Cargando fotos...
+    </div>
+
+    <div id="galeria" class="galeria"></div>
+
+    <div id="empty" class="empty" style="display: none;">
+        <h2>📭 No hay fotos todavía</h2>
+        <p>Las fotos que se suban aparecerán aquí</p>
+        <a href="/" class="btn-volver">📷 Tomar Primera Foto</a>
+    </div>
+
+    <!-- Modal para ver foto grande -->
+    <div id="modal" class="modal">
+        <span class="modal-close" onclick="cerrarModal()">&times;</span>
+        <img id="modal-img" src="" alt="Foto ampliada">
+    </div>
+
+    <script>
+        async function cargarFotos() {
+            try {
+                const response = await fetch('/galeria');
+                const data = await response.json();
+                
+                document.getElementById('loading').style.display = 'none';
+                
+                if (data.archivos.length === 0) {
+                    document.getElementById('empty').style.display = 'block';
+                    document.getElementById('contador').textContent = '0 archivos';
+                    return;
+                }
+                
+                const videos = data.archivos.filter(a => a.tipo === 'video').length;
+                const fotos = data.archivos.filter(a => a.tipo === 'foto').length;
+                document.getElementById('contador').textContent = `${fotos} foto${fotos !== 1 ? 's' : ''}, ${videos} video${videos !== 1 ? 's' : ''}`;
+                
+                const galeria = document.getElementById('galeria');
+                galeria.innerHTML = ''; // LIMPIAR antes de agregar
+                
+                data.archivos.forEach(archivo => {
+                    const card = document.createElement('div');
+                    card.className = 'foto-card';
+                    card.onclick = () => verFotoGrande(archivo.url, archivo.tipo);
+                    
+                    const fecha = new Date(archivo.fecha);
+                    const fechaFormateada = fecha.toLocaleString('es-ES', {
+                        day: '2-digit',
+                        month: '2-digit',
+                        year: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit'
+                    });
+                    
+                    if (archivo.tipo === 'video') {
+                        card.innerHTML = `
+                            <video src="${archivo.url}" style="width: 100%; height: 250px; object-fit: cover;"></video>
+                            <div class="foto-info">
+                                <div class="foto-nombre">🎬 Video</div>
+                                <div class="foto-fecha">📅 ${fechaFormateada}</div>
+                            </div>
+                        `;
+                    } else {
+                        card.innerHTML = `
+                            <img src="${archivo.url}" alt="${archivo.nombre}">
+                            <div class="foto-info">
+                                <div class="foto-fecha">📅 ${fechaFormateada}</div>
+                            </div>
+                        `;
+                    }
+                    
+                    galeria.appendChild(card);
+                });
+                
+            } catch (error) {
+                document.getElementById('loading').innerHTML = '❌ Error al cargar los archivos';
+                console.error(error);
+            }
+        }
+
+        function verFotoGrande(url, tipo) {
+            const modalImg = document.getElementById('modal-img');
+            const modal = document.getElementById('modal');
+            
+            if (tipo === 'video') {
+                modalImg.outerHTML = `<video id="modal-img" controls autoplay style="max-width: 90%; max-height: 90vh; border-radius: 10px;"><source src="${url}" type="video/webm"></video>`;
+            } else {
+                if (modalImg.tagName === 'VIDEO') {
+                    modalImg.outerHTML = `<img id="modal-img" src="${url}" style="max-width: 90%; max-height: 90vh; border-radius: 10px;">`;
+                } else {
+                    modalImg.src = url;
+                }
+            }
+            modal.classList.add('active');
+        }
+
+        function cerrarModal() {
+            document.getElementById('modal').classList.remove('active');
+        }
+
+        // Cerrar modal con ESC
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                cerrarModal();
+            }
+        });
+
+        // Cerrar modal al hacer clic fuera de la imagen
+        document.getElementById('modal').addEventListener('click', (e) => {
+            if (e.target.id === 'modal') {
+                cerrarModal();
+            }
+        });
+
+        // Cargar fotos al inicio
+        cargarFotos();
+
+        // Recargar cada 10 segundos para ver nuevas fotos
+        setInterval(cargarFotos, 10000);
+    </script>
+</body>
+</html>

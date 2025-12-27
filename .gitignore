@@ -1,0 +1,9 @@
+node_modules/
+fotos_subidas/
+*.log
+.env
+server.key
+server.cert
+ngrok.exe
+cloudflared.exe
+test-ngrok.js
